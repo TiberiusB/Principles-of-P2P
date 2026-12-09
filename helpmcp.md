@@ -349,3 +349,43 @@ ps --forest -g "$(systemctl --user show -p MainPID --value grounded-docs)" -o pi
 - Do not add a paid OpenAI key unless the human asked
 
 Upstream: https://github.com/arabold/docs-mcp-server — `docs/setup/installation.md` and `docs/guides/mcp-clients.md`.
+
+---
+
+## 9. Upgrade (e.g. 3.4.x → 3.5.0)
+
+Run this in a **normal user terminal** (not a Cursor agent sandbox). Sandboxed agent shells often cannot reach `registry.npmjs.org`.
+
+**v3.5.0 notes** ([release](https://github.com/arabold/docs-mcp-server/releases/tag/v3.5.0)):
+
+- Breaking: Node.js **22.14+** required (Node-API 10 for SQLite). This machine’s Node 22.23.2 is fine.
+- New: `docs-mcp-server rename <library> <new-name>` without re-indexing.
+- Fixes: SQLite temp-on-disk for large DBs, npm 12 install-script starts, scrape chunking / llms.txt duplicates, CLI pipe cutoff.
+
+```bash
+# As your normal login user (sensorica), with Node 22 on PATH:
+export PATH="$HOME/.local/opt/node-22/bin:$PATH"
+node -v   # must be >= 22.14
+
+systemctl --user stop grounded-docs.service
+npm install -g @arabold/docs-mcp-server@3.5.0
+ln -sfn "$(command -v docs-mcp-server)" "$HOME/.local/bin/docs-mcp-server"
+docs-mcp-server --version   # expect 3.5.0
+
+# Keep embedding config (do not wipe store)
+docs-mcp-server config set app.embeddingModel openai:nomic-embed-text
+docs-mcp-server config set app.telemetryEnabled false
+# ensure embeddings.vectorDimension: 768 remains in ~/.config/docs-mcp-server/config.yaml
+
+systemctl --user daemon-reload
+systemctl --user start grounded-docs.service
+systemctl --user status grounded-docs.service --no-pager
+curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:6280/   # expect 200
+docs-mcp-server list | head
+```
+
+Then reload MCP in Cursor Settings → MCP so the chat picks up the restarted server.
+
+Or run the helper: `bash "$HOME/Development/Principles-of-P2P/scripts/upgrade-docs-mcp-server.sh" 3.5.0`
+
+Do **not** delete `~/.local/share/docs-mcp-server/` during upgrade (indexes stay). Do **not** change embedding model/dimension unless you intend to re-scrape.
